@@ -10,15 +10,14 @@ from playwright.sync_api import sync_playwright
 # ==============================================================================
 # CONFIGURATION & CONSTANTS
 # ==============================================================================
-# Define one or multiple search areas to scrape simultaneously.
-# Combining areas aggregates and deduplicates listing URLs before fetching details.
 
+#https://www.kijiji.ca/b-apartments-condos/mississauga-peel-region/c37l1700276?address=Brampton%2C%20ON&ll=43.68816899999999%2C-79.763015&radius=20.0&view=list
 SEARCH_AREAS = [
     {
-        "name": "Vaughan (19km)",
-        "base_path": "https://www.kijiji.ca/b-apartments-condos/markham-york-region",
-        "cat_id": "c37l1700274",
-        "query_params": "ll=43.82622809999999%2C-79.5561668&radius=19.0&view=list",
+        "name": "Brampton (20km)",
+        "base_path": "https://www.kijiji.ca/b-apartments-condos/mississauga-peel-region",
+        "cat_id": "c37l1700276",
+        "query_params": "address=Brampton%2C%20ON&ll=43.68816899999999%2C-79.763015&radius=20.0&view=list",
     }
 ]
 
@@ -26,8 +25,11 @@ SEARCH_AREAS = [
 MAX_PAGES_PER_AREA = 102  # Kijiji caps results per query at 100-102 pages
 HEADLESS_MODE = False
 
-# Output Configuration
-OUTPUT_FILE_PREFIX = "kijiji_rental_ads_canonical_vaughan"
+# Output & Resume Configuration
+OUTPUT_FILE_PREFIX = "kijiji_rental_ads_canonical_brampton"
+# Set this to an existing CSV filename to resume and skip already-scraped URLs (e.g., "kijiji_rental_ads_canonical_brampton_20261208_163536.csv")
+# Leave as None to start a brand-new scrape file.
+RESUME_CSV_FILE = None #"kijiji_rental_ads_canonical_brampton_20261209_133054.csv"
 
 # Browser Navigation Settings
 USER_AGENT = (
@@ -82,7 +84,6 @@ def extract_location_scores(soup):
     if not soup:
         return scores
 
-    # Map target DOM labels ("walk score", "transit score", "bike score") to dictionary keys
     label_mapping = {
         "walk score": "walkscore",
         "transit score": "transitscore",
@@ -180,12 +181,19 @@ def extract_kijiji_canonical_fields(html_content, url=""):
                                 pass
 
                         addr = item.get("address")
-                        if isinstance(addr, dict):
-                            street = addr.get("streetAddress")
-                            city = addr.get("addressLocality")
-                            record["Address"] = street or city
-                        elif isinstance(addr, str):
-                            record["Address"] = addr
+                        if isinstance(addr, dict) and not record["Address"]:
+                            addr_parts = [
+                                addr.get("streetAddress"),
+                                addr.get("addressLocality"),
+                                addr.get("addressRegion"),
+                                addr.get("postalCode"),
+                            ]
+                            record["Address"] = (
+                                ", ".join([p.strip() for p in addr_parts if isinstance(p, str) and p.strip()])
+                                or None
+                            )
+                        elif isinstance(addr, str) and not record["Address"]:
+                            record["Address"] = addr.strip()
 
                         geo = item.get("geo")
                         if isinstance(geo, dict) and not record["LocationCoordinates"]:
@@ -208,6 +216,11 @@ def extract_kijiji_canonical_fields(html_content, url=""):
                     .get("__APOLLO_STATE__", {})
                 )
 
+                def resolve_ref(val):
+                    if isinstance(val, dict) and "__ref" in val:
+                        return apollo_state.get(val["__ref"], {})
+                    return val
+
                 for key, obj in apollo_state.items():
                     if isinstance(obj, dict) and (
                         obj.get("__typename") == "Listing" or "RealEstateListing" in key
@@ -219,51 +232,53 @@ def extract_kijiji_canonical_fields(html_content, url=""):
                             or record["Date Posted"]
                         )
 
-                        if obj.get("price") and isinstance(obj["price"], dict):
-                            record["Price($)"] = (
-                                record["Price($)"] or obj["price"].get("amount")
-                            )
+                        # Price: Apollo stores price.amount in cents -> divide by 100
+                        price_obj = resolve_ref(obj.get("price"))
+                        if isinstance(price_obj, dict) and record["Price($)"] is None:
+                            raw_amount = price_obj.get("amount")
+                            if raw_amount is not None:
+                                try:
+                                    record["Price($)"] = round(float(raw_amount) / 100.0, 2)
+                                except (ValueError, TypeError):
+                                    pass
 
-                        loc = obj.get("location", {})
+                        # Location & Address (dereference __ref if normalized)
+                        loc = resolve_ref(obj.get("location"))
                         if isinstance(loc, dict):
                             if not record["Address"]:
-                                parts = [
-                                    loc.get("streetAddress"),
-                                    loc.get("city"),
-                                    loc.get("province"),
-                                    loc.get("postalCode"),
-                                ]
-                                record["Address"] = ", ".join([p for p in parts if p])
+                                full_addr = loc.get("address") or loc.get("formattedAddress")
+                                if isinstance(full_addr, str) and full_addr.strip():
+                                    record["Address"] = full_addr.strip()
+                                else:
+                                    parts = [
+                                        loc.get("streetAddress"),
+                                        loc.get("city") or loc.get("locality"),
+                                        loc.get("province") or loc.get("region"),
+                                        loc.get("postalCode"),
+                                    ]
+                                    record["Address"] = (
+                                        ", ".join([p.strip() for p in parts if isinstance(p, str) and p.strip()])
+                                        or None
+                                    )
 
                             if not record["LocationCoordinates"]:
-                                coords = loc.get("coordinates")
+                                coords = resolve_ref(loc.get("coordinates"))
                                 if isinstance(coords, dict):
-                                    if "latitude" in coords and "longitude" in coords:
-                                        record["LocationCoordinates"] = (
-                                            f"{coords.get('latitude')}, {coords.get('longitude')}"
-                                        )
-                                    elif (
-                                        "__ref" in coords
-                                        and coords["__ref"] in apollo_state
-                                    ):
-                                        ref_obj = apollo_state[coords["__ref"]]
-                                        if isinstance(ref_obj, dict):
-                                            lat = ref_obj.get("latitude")
-                                            lng = ref_obj.get("longitude")
-                                            if lat is not None and lng is not None:
-                                                record["LocationCoordinates"] = (
-                                                    f"{lat}, {lng}"
-                                                )
+                                    lat = coords.get("latitude")
+                                    lng = coords.get("longitude")
+                                    if lat is not None and lng is not None:
+                                        record["LocationCoordinates"] = f"{lat}, {lng}"
 
                         # Dynamic Attributes
-                        raw_attrs = obj.get("attributes", {})
+                        raw_attrs = resolve_ref(obj.get("attributes"))
                         attr_list = []
                         if isinstance(raw_attrs, dict):
                             attr_list = raw_attrs.get("all", []) or raw_attrs.get("list", [])
                         elif isinstance(raw_attrs, list):
                             attr_list = raw_attrs
 
-                        for attr in attr_list:
+                        for raw_attr in attr_list:
+                            attr = resolve_ref(raw_attr)
                             if isinstance(attr, dict):
                                 c_name = (
                                     attr.get("canonicalName")
@@ -289,22 +304,18 @@ def extract_kijiji_canonical_fields(html_content, url=""):
                                     record[c_header] = ", ".join(vals)
 
                         # Extract Scores from Apollo State
-                        scores = obj.get("locationScores") or obj.get("scores")
+                        scores = resolve_ref(obj.get("locationScores") or obj.get("scores"))
                         if isinstance(scores, dict):
-                            if "__ref" in scores and scores["__ref"] in apollo_state:
-                                scores = apollo_state[scores["__ref"]]
+                            w_score = scores.get("walkScore")
+                            t_score = scores.get("transitScore")
+                            b_score = scores.get("bikeScore")
 
-                            if isinstance(scores, dict):
-                                w_score = scores.get("walkScore")
-                                t_score = scores.get("transitScore")
-                                b_score = scores.get("bikeScore")
-
-                                if w_score is not None and str(w_score).strip().isdigit():
-                                    record["walkscore"] = record["walkscore"] or str(w_score).strip()
-                                if t_score is not None and str(t_score).strip().isdigit():
-                                    record["transitscore"] = record["transitscore"] or str(t_score).strip()
-                                if b_score is not None and str(b_score).strip().isdigit():
-                                    record["bikescore"] = record["bikescore"] or str(b_score).strip()
+                            if w_score is not None and str(w_score).strip().isdigit():
+                                record["walkscore"] = record["walkscore"] or str(w_score).strip()
+                            if t_score is not None and str(t_score).strip().isdigit():
+                                record["transitscore"] = record["transitscore"] or str(t_score).strip()
+                            if b_score is not None and str(b_score).strip().isdigit():
+                                record["bikescore"] = record["bikescore"] or str(b_score).strip()
             except Exception:
                 pass
 
@@ -336,6 +347,23 @@ class KijijiGTARentalScraper:
             return f"{base_path}/{cat_id}?{query_params}"
         return f"{base_path}/page-{page_num}/{cat_id}?{query_params}"
 
+    def load_existing_progress(self, csv_filename):
+        """Loads previously scraped records from an existing CSV to support resuming."""
+        if not csv_filename or not os.path.exists(csv_filename):
+            return [], set()
+
+        df = pd.read_csv(csv_filename)
+        # Fix any historical cent prices in the existing CSV while loading
+        if "Price($)" in df.columns:
+            df["Price($)"] = df["Price($)"].apply(
+                lambda x: round(x / 100.0, 2) if pd.notna(x) and x >= 10000 else x
+            )
+
+        records = df.where(pd.notna(df), None).to_dict(orient="records")
+        completed_urls = {r["url"].split("?")[0] for r in records if r.get("url")}
+        print(f"[Resume] Loaded {len(records)} existing records ({len(completed_urls)} unique URLs) from '{csv_filename}'")
+        return records, completed_urls
+
     def save_progress_to_csv(self, extracted_data, output_filename):
         """Helper to re-index and save accumulated records to CSV incrementally."""
         if not extracted_data:
@@ -355,15 +383,25 @@ class KijijiGTARentalScraper:
 
         final_cols = core_cols + dynamic_cols + tail_cols
         df = df.reindex(columns=final_cols)
-        df.to_csv(output_filename, index=False, encoding="utf-8-sig")
+
+        try:
+            df.to_csv(output_filename, index=False, encoding="utf-8-sig")
+        except PermissionError:
+            backup_filename = output_filename.replace(".csv", "_backup.csv")
+            print(f"  [Warning] '{output_filename}' is locked/open. Saving to '{backup_filename}' instead.")
+            df.to_csv(backup_filename, index=False, encoding="utf-8-sig")
+
         return df
 
-    def scrape(self, output_filename=None):
-        if not output_filename:
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            output_filename = f"{OUTPUT_FILE_PREFIX}_{timestamp}.csv"
-
-        extracted_data = []
+    def scrape(self, output_filename=None, resume_file=None):
+        if resume_file and os.path.exists(resume_file):
+            output_filename = resume_file
+            extracted_data, completed_urls = self.load_existing_progress(resume_file)
+        else:
+            if not output_filename:
+                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                output_filename = f"{OUTPUT_FILE_PREFIX}_{timestamp}.csv"
+            extracted_data, completed_urls = [], set()
 
         with sync_playwright() as p:
             browser = p.chromium.launch(
@@ -421,8 +459,15 @@ class KijijiGTARentalScraper:
                         break
 
             # Step 2: Parse detail pages and update CSV incrementally
-            print(f"\n[Details] Scraping {len(listing_urls)} collected unique listing URLs...")
-            for idx, url in enumerate(listing_urls, 1):
+            urls_to_scrape = [u for u in listing_urls if u not in completed_urls]
+            skipped_count = len(listing_urls) - len(urls_to_scrape)
+            print(
+                f"\n[Details] Total URLs: {len(listing_urls)} | "
+                f"Already scraped (skipping): {skipped_count} | "
+                f"Remaining to scrape: {len(urls_to_scrape)}"
+            )
+
+            for idx, url in enumerate(urls_to_scrape, 1):
                 try:
                     page.goto(url, wait_until="domcontentloaded", timeout=DETAIL_TIMEOUT_MS)
                     time.sleep(DETAIL_SLEEP_SEC)
@@ -433,10 +478,11 @@ class KijijiGTARentalScraper:
                     self.save_progress_to_csv(extracted_data, output_filename)
 
                     title_preview = record["Title"][:100] if record["Title"] else "No Title"
-                    price_preview = f"${record['Price($)']}" if record["Price($)"] else "No Price"
+                    price_preview = f"${record['Price($)']:.2f}" if record["Price($)"] is not None else "No Price"
+                    addr_preview = record["Address"] if record["Address"] else "No Address"
                     mls_preview = f"MLS#: {record['mls_number']}" if record["mls_number"] else "No MLS#"
                     scores_preview = f"Walk: {record['walkscore']} | Transit: {record['transitscore']} | Bike: {record['bikescore']}"
-                    print(f"[{idx}/{len(listing_urls)}] Scraped & Saved: {title_preview} | {price_preview} | {mls_preview} | {scores_preview}")
+                    print(f"[{idx}/{len(urls_to_scrape)}] Scraped & Saved: {title_preview} | {price_preview} | {addr_preview} | {mls_preview} | {scores_preview}")
                 except Exception as e:
                     print(f"[Error] Detail page failed ({url}): {e}")
 
@@ -469,4 +515,4 @@ if __name__ == "__main__":
         headless=HEADLESS_MODE,
         max_pages=MAX_PAGES_PER_AREA,
     )
-    scraper.scrape(output_filename)
+    scraper.scrape(output_filename=output_filename, resume_file=RESUME_CSV_FILE)
