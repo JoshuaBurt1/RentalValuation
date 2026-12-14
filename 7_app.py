@@ -48,13 +48,14 @@ class TargetScaledRegressor(BaseEstimator, RegressorMixin):
             return preds
         return np.zeros(len(X))
 
-# Register wrappers in __main__ module for joblib/pickle lookup compatibility
 sys.modules['__main__'].ScaledModelWrapper = ScaledModelWrapper
 sys.modules['__main__'].TargetScaledRegressor = TargetScaledRegressor
 
 # ==========================================
 # CONFIGURATION SWITCH & DEFAULTS
 # ==========================================
+AVAILABLE_DATASETS = ['Dec26', 'Nov26']  # Order determines default selection (Dec26 first)
+DEFAULT_DATASET = 'Dec26'
 DEFAULT_USE_MULTI_MODEL = False
 DEFAULT_UNIT_TYPES = ['Apartment', 'Basement', 'Condo', 'Duplex/Triplex', 'House', 'Townhouse']
 
@@ -98,15 +99,8 @@ def clean_unit_key(unit_name):
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'rental_valuation_predictor_secret_key')
 
-# Global container holding both unified and multi-model metadata/cache
-LOADED_DATA = {
-    'unified_data': {},
-    'multi_data': {
-        'units': {},
-        'unit_options': [],
-        'model_options': []
-    }
-}
+# Global container holding metadata/cache keyed by dataset ('Dec26', 'Nov26')
+LOADED_DATA = {}
 
 def load_models_from_dir(folder_path, meta):
     """Helper to load pure Sklearn models defined in models_map."""
@@ -120,67 +114,80 @@ def load_models_from_dir(folder_path, meta):
 
 def initialize_application_artifacts():
     """
-    Startup initialization:
-    1. Pre-loads the unified model (/models) completely into RAM.
-    2. Scans multi-model metadata (/model_*) WITHOUT loading model binaries into RAM.
+    Startup initialization across all dataset folders (e.g., Dec26/, Nov26/):
+    1. Pre-loads unified models ({dataset}/{dataset}_models) into RAM.
+    2. Scans multi-model metadata ({dataset}/{dataset}_model_*) for lazy loading.
     """
     global LOADED_DATA
 
-    # 1. Load Single Unified Model Artifacts (from /models)
-    meta_path = 'models/feature_meta.json'
-    scaler_path = 'models/scaler.pkl'
-    if os.path.exists(meta_path):
-        with open(meta_path, 'r') as f:
-            meta = json.load(f)
-        scaler = joblib.load(scaler_path) if os.path.exists(scaler_path) else None
-        models = load_models_from_dir('models', meta)
-
-        unit_cols = [c for c in meta.get('feature_names', []) if c.startswith('unit_')]
-        unit_options = [c.replace('unit_', '').capitalize() for c in unit_cols] if unit_cols else DEFAULT_UNIT_TYPES
-
-        LOADED_DATA['unified_data'] = {
-            'meta': meta,
-            'scaler': scaler,
-            'models': models,
-            'unit_options': unit_options,
-            'model_options': sorted(list(models.keys()))
-        }
-        print("[App Setup] Pre-loaded Unified Model into RAM from 'models/'")
-
-    # 2. Metadata-only Scan for Multi-Models (No heavy model loading)
-    multi_units = {}
-    available_units = []
-    all_model_names = set()
-
-    for unit in DEFAULT_UNIT_TYPES:
-        key = clean_unit_key(unit)
-        folder_path = f"model_{key}"
-        meta_p = os.path.join(folder_path, 'feature_meta.json')
-
-        if os.path.exists(meta_p):
-            with open(meta_p, 'r') as f:
-                meta = json.load(f)
-            
-            multi_units[key] = {
-                'meta': meta,
-                'folder_path': folder_path,
-                'scaler': None,  # Lazy loaded on demand
-                'models': None   # Lazy loaded on demand
+    for ds in AVAILABLE_DATASETS:
+        LOADED_DATA[ds] = {
+            'unified_data': {},
+            'multi_data': {
+                'units': {},
+                'unit_options': [],
+                'model_options': []
             }
-            available_units.append(unit)
-            all_model_names.update(meta.get('models_map', {}).keys())
+        }
 
-    LOADED_DATA['multi_data']['units'] = multi_units
-    LOADED_DATA['multi_data']['unit_options'] = available_units if available_units else DEFAULT_UNIT_TYPES
-    LOADED_DATA['multi_data']['model_options'] = sorted(list(all_model_names))
-    print(f"[App Setup] Scanned metadata for {len(available_units)} unit type multi-models (Lazy Loading ready)")
+        # 1. Load Unified Model Artifacts (e.g., Dec26/Dec26_models)
+        unified_dir = os.path.join(ds, f"{ds}_models")
+        meta_path = os.path.join(unified_dir, 'feature_meta.json')
+        scaler_path = os.path.join(unified_dir, 'scaler.pkl')
+
+        if os.path.exists(meta_path):
+            with open(meta_path, 'r') as f:
+                meta = json.load(f)
+            scaler = joblib.load(scaler_path) if os.path.exists(scaler_path) else None
+            models = load_models_from_dir(unified_dir, meta)
+
+            unit_cols = [c for c in meta.get('feature_names', []) if c.startswith('unit_')]
+            unit_options = [c.replace('unit_', '').capitalize() for c in unit_cols] if unit_cols else DEFAULT_UNIT_TYPES
+
+            LOADED_DATA[ds]['unified_data'] = {
+                'meta': meta,
+                'scaler': scaler,
+                'models': models,
+                'unit_options': unit_options,
+                'model_options': sorted(list(models.keys()))
+            }
+            print(f"[App Setup] Pre-loaded Unified Model into RAM from '{unified_dir}/'")
+
+        # 2. Metadata-only Scan for Multi-Models (e.g., Dec26/Dec26_model_apartment)
+        multi_units = {}
+        available_units = []
+        all_model_names = set()
+
+        for unit in DEFAULT_UNIT_TYPES:
+            key = clean_unit_key(unit)
+            folder_path = os.path.join(ds, f"{ds}_model_{key}")
+            meta_p = os.path.join(folder_path, 'feature_meta.json')
+
+            if os.path.exists(meta_p):
+                with open(meta_p, 'r') as f:
+                    meta = json.load(f)
+
+                multi_units[key] = {
+                    'meta': meta,
+                    'folder_path': folder_path,
+                    'scaler': None,  # Lazy loaded on demand
+                    'models': None   # Lazy loaded on demand
+                }
+                available_units.append(unit)
+                all_model_names.update(meta.get('models_map', {}).keys())
+
+        LOADED_DATA[ds]['multi_data']['units'] = multi_units
+        LOADED_DATA[ds]['multi_data']['unit_options'] = available_units if available_units else DEFAULT_UNIT_TYPES
+        LOADED_DATA[ds]['multi_data']['model_options'] = sorted(list(all_model_names))
+        print(f"[App Setup] [{ds}] Scanned metadata for {len(available_units)} unit type multi-models (Lazy Loading ready)")
 
 # Initialize metadata on startup
 initialize_application_artifacts()
 
-def get_lazy_multi_unit_artifact(unit_key):
-    """Lazy loader: loads unit-specific scaler and model binary into RAM on demand."""
-    unit_entry = LOADED_DATA['multi_data']['units'].get(unit_key)
+def get_lazy_multi_unit_artifact(dataset, unit_key):
+    """Lazy loader: loads dataset & unit-specific scaler and model binary into RAM on demand."""
+    ds_entry = LOADED_DATA.get(dataset, {})
+    unit_entry = ds_entry.get('multi_data', {}).get('units', {}).get(unit_key)
     if not unit_entry:
         return None
 
@@ -189,39 +196,47 @@ def get_lazy_multi_unit_artifact(unit_key):
         meta = unit_entry['meta']
         scaler_path = os.path.join(folder_path, 'scaler.pkl')
 
-        print(f"[Lazy Load] Loading binary model artifacts into RAM for unit: '{unit_key}'...")
+        print(f"[Lazy Load] Loading binary model artifacts into RAM for [{dataset}] unit: '{unit_key}'...")
         scaler = joblib.load(scaler_path) if os.path.exists(scaler_path) else None
         models = load_models_from_dir(folder_path, meta)
 
         unit_entry['scaler'] = scaler
         unit_entry['models'] = models
-        print(f"[Lazy Load] Unit '{unit_key}' successfully loaded into memory.")
+        print(f"[Lazy Load] [{dataset}] Unit '{unit_key}' successfully loaded into memory.")
 
     return unit_entry
 
-def get_mode_data(use_multi):
-    """Retrieves metadata, unit options, and model options for the active mode."""
+def get_mode_data(dataset, use_multi):
+    """Retrieves unit options and model options for the active dataset and mode."""
+    ds_data = LOADED_DATA.get(dataset, LOADED_DATA.get(DEFAULT_DATASET, {}))
     if use_multi:
-        d = LOADED_DATA['multi_data']
+        d = ds_data.get('multi_data', {})
         return d.get('unit_options', DEFAULT_UNIT_TYPES), d.get('model_options', [])
     else:
-        d = LOADED_DATA['unified_data']
+        d = ds_data.get('unified_data', {})
         return d.get('unit_options', DEFAULT_UNIT_TYPES), d.get('model_options', [])
 
 @app.route('/', methods=['GET'])
 def index():
-    use_multi = parse_binary(request.args.get('use_multi_model', 1 if DEFAULT_USE_MULTI_MODEL else 0))
-    unit_options, model_options = get_mode_data(use_multi)
-    
     cached_form = session.get('form_data', {})
     query_params = request.args.to_dict()
-    
     form_data = {**cached_form, **query_params}
+
+    selected_dataset = form_data.get('dataset_choice', DEFAULT_DATASET)
+    if selected_dataset not in AVAILABLE_DATASETS:
+        selected_dataset = DEFAULT_DATASET
+
+    use_multi = parse_binary(form_data.get('use_multi_model', 1 if DEFAULT_USE_MULTI_MODEL else 0))
+    unit_options, model_options = get_mode_data(selected_dataset, use_multi)
+
+    form_data['dataset_choice'] = selected_dataset
     form_data['use_multi_model'] = str(use_multi)
     session['form_data'] = form_data
-    
+
     selected_unit = form_data.get('unittype', unit_options[0] if unit_options else 'Apartment')
-    
+    if selected_unit not in unit_options and unit_options:
+        selected_unit = unit_options[0]
+
     selected_model_name = form_data.get('model_choice', '')
     if selected_model_name not in model_options and model_options:
         selected_model_name = model_options[0]
@@ -229,6 +244,8 @@ def index():
     return render_template(
         'index.html',
         form_data=form_data,
+        dataset_options=AVAILABLE_DATASETS,
+        selected_dataset=selected_dataset,
         unit_options=unit_options,
         model_options=model_options,
         selected_unit=selected_unit,
@@ -238,31 +255,38 @@ def index():
 
 @app.route('/predict', methods=['POST'])
 def predict():
-    use_multi = parse_binary(request.form.get('use_multi_model', 0))
+    data = request.form.to_dict()
+    selected_dataset = data.get('dataset_choice', DEFAULT_DATASET)
+    if selected_dataset not in AVAILABLE_DATASETS:
+        selected_dataset = DEFAULT_DATASET
+
+    use_multi = parse_binary(data.get('use_multi_model', 0))
+    unit_options, model_options = get_mode_data(selected_dataset, use_multi)
+    session['form_data'] = data
+
+    selected_unit = data.get('unittype', unit_options[0] if unit_options else 'Apartment')
+    selected_model_name = data.get('model_choice', model_options[0] if model_options else '')
+
     try:
-        data = request.form.to_dict()
-        unit_options, model_options = get_mode_data(use_multi)
-        session['form_data'] = data
-
-        selected_unit = data.get('unittype', unit_options[0] if unit_options else 'Apartment')
-        selected_model_name = data.get('model_choice', model_options[0] if model_options else '')
-
-        # Retrieve Scaler, Model, and Metadata using Lazy Loading for multi-mode
+        # Retrieve Scaler, Model, and Metadata for the chosen dataset
         if use_multi:
             unit_key = clean_unit_key(selected_unit)
-            unit_artifact = get_lazy_multi_unit_artifact(unit_key)
+            unit_artifact = get_lazy_multi_unit_artifact(selected_dataset, unit_key)
             if not unit_artifact:
-                raise ValueError(f"No trained multi-model found for unit type '{selected_unit}'.")
+                raise ValueError(f"No trained multi-model found for '{selected_unit}' in {selected_dataset}.")
             meta = unit_artifact['meta']
             scaler = unit_artifact['scaler']
             loaded_models = unit_artifact['models']
         else:
-            meta = LOADED_DATA['unified_data']['meta']
-            scaler = LOADED_DATA['unified_data']['scaler']
-            loaded_models = LOADED_DATA['unified_data']['models']
+            unified = LOADED_DATA[selected_dataset]['unified_data']
+            if not unified:
+                raise ValueError(f"No unified model found for dataset '{selected_dataset}'.")
+            meta = unified['meta']
+            scaler = unified['scaler']
+            loaded_models = unified['models']
 
         if selected_model_name not in loaded_models:
-            raise ValueError(f"Selected model '{selected_model_name}' is not available in current setup mode.")
+            raise ValueError(f"Selected model '{selected_model_name}' is not available in {selected_dataset}.")
 
         target_model = loaded_models[selected_model_name]
         feature_names = meta.get('feature_names', [])
@@ -331,7 +355,6 @@ def predict():
         feature_vector = np.array([[input_dict.get(col, 0.0) for col in feature_names]], dtype=np.float32)
         scaled_input = scaler.transform(feature_vector) if scaler else feature_vector
 
-        # Feature weighting applied specifically for k-NN distance metrics
         if 'knn' in selected_model_name.lower() or 'k-nn' in selected_model_name.lower():
             model_input = apply_feature_weights(scaled_input, feature_names)
         else:
@@ -358,6 +381,7 @@ def predict():
             summary = f"This property is listed within reasonable market expectation (±${tolerance:,.2f})."
 
         result = {
+            'selected_dataset': selected_dataset,
             'selected_unit': selected_unit,
             'selected_model': selected_model_name,
             'listed_price': listed_price,
@@ -366,13 +390,15 @@ def predict():
             'magnitude': magnitude,
             'summary': summary,
             'color_class': color_class,
-            'mode_label': "Unit Type Model" if use_multi else "Unified Model"
+            'mode_label': f"{selected_dataset} • {'Unit Type Model' if use_multi else 'Unified Model'}"
         }
 
         return render_template(
             'index.html',
             result=result,
             form_data=data,
+            dataset_options=AVAILABLE_DATASETS,
+            selected_dataset=selected_dataset,
             unit_options=unit_options,
             model_options=model_options,
             selected_unit=selected_unit,
@@ -381,15 +407,12 @@ def predict():
         )
 
     except Exception as e:
-        unit_options, model_options = get_mode_data(use_multi)
-        data = request.form.to_dict()
-        session['form_data'] = data
-        selected_unit = data.get('unittype', unit_options[0] if unit_options else 'Apartment')
-        selected_model_name = data.get('model_choice', model_options[0] if model_options else '')
         return render_template(
             'index.html',
             error=str(e),
             form_data=data,
+            dataset_options=AVAILABLE_DATASETS,
+            selected_dataset=selected_dataset,
             unit_options=unit_options,
             model_options=model_options,
             selected_unit=selected_unit,

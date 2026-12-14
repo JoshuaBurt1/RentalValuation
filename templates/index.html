@@ -30,21 +30,39 @@
         <p class="text-muted small mb-0">Data is based on Greater Toronto Area long-term rentals from Kijiji.ca</p>
     </div>
 
-    <!-- ARCHITECTURE MODE TOGGLE CONTROL -->
+    <!-- ARCHITECTURE & DATASET CONTROL BAR -->
     <div class="card shadow-sm p-3 mb-4 bg-white border-0">
-        <div class="d-flex justify-content-between align-items-center">
-            <div>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="d-flex align-items-center flex-wrap gap-2">
                 <strong class="text-secondary">Architecture Setup:</strong>
-                <span class="badge {% if use_multi_model %}bg-success{% else %}bg-primary{% endif %} ms-2 fs-6">
+                <span class="badge bg-dark fs-6">{{ selected_dataset }}</span>
+                <span class="badge {% if use_multi_model %}bg-success{% else %}bg-primary{% endif %} fs-6">
                     {% if use_multi_model %}Unit Type Model{% else %}Unified Model{% endif %}
                 </span>
             </div>
-            <div class="form-check form-switch fs-5 mb-0">
-                <input class="form-check-input" type="checkbox" role="switch" id="multiModelToggle" 
-                       {% if use_multi_model %}checked{% endif %} onchange="toggleMode(this)">
-                <label class="form-check-label fs-6 fw-bold" for="multiModelToggle">
-                    Enable Unit Type Model
-                </label>
+
+            <div class="d-flex align-items-center flex-wrap gap-4">
+                <!-- MONTHLY DATASET DROPDOWN -->
+                <div class="d-flex align-items-center gap-2">
+                    <label for="dataset_choice_select" class="form-label fw-bold mb-0 text-nowrap">Model Dataset:</label>
+                    <select class="form-select form-select-sm border-primary fw-semibold" id="dataset_choice_select"
+                            style="width: auto; min-width: 115px;" onchange="updateArchitecture()">
+                        {% for ds in dataset_options %}
+                            <option value="{{ ds }}" {% if ds == selected_dataset %}selected{% endif %}>
+                                {{ ds }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <!-- UNIT TYPE MODEL SWITCH -->
+                <div class="form-check form-switch fs-5 mb-0">
+                    <input class="form-check-input" type="checkbox" role="switch" id="multiModelToggle" 
+                           {% if use_multi_model %}checked{% endif %} onchange="updateArchitecture()">
+                    <label class="form-check-label fs-6 fw-bold" for="multiModelToggle">
+                        Enable Unit Type Model
+                    </label>
+                </div>
             </div>
         </div>
     </div>
@@ -59,7 +77,8 @@
 
                 <form action="/predict" method="POST" id="evalForm">
 
-                    <!-- Hidden flag for model mode -->
+                    <!-- Hidden flags for dataset & model mode -->
+                    <input type="hidden" name="dataset_choice" id="dataset_choice_input" value="{{ selected_dataset }}">
                     <input type="hidden" name="use_multi_model" id="use_multi_model_input" value="{{ 1 if use_multi_model else 0 }}">
 
                     <!-- UNIT TYPE & MODEL SELECTION -->
@@ -81,7 +100,8 @@
                             <select class="form-select border-primary" id="model_choice" name="model_choice" required>
                                 {% for model_name in model_options %}
                                     <option value="{{ model_name }}" 
-                                        {% if form_data and form_data.get('model_choice') == model_name %}selected{% endif %}>
+                                        {% if form_data and form_data.get('model_choice') == model_name %}selected
+                                        {% elif selected_model == model_name %}selected{% endif %}>
                                         {{ model_name }}
                                     </option>
                                 {% endfor %}
@@ -284,7 +304,7 @@
                 {% else %}
                 <div class="card shadow-sm p-4 text-center text-muted">
                     <h5>Valuation Output</h5>
-                    <p class="mb-0">Select your unit type and property specs on the left, then click <strong>Evaluate Valuation</strong> to view predicted market status.</p>
+                    <p class="mb-0">Select your dataset, unit type, and property specs on the left, then click <strong>Evaluate Valuation</strong> to view predicted market status.</p>
                 </div>
                 {% endif %}
             </div>
@@ -293,9 +313,10 @@
 </div>
 
 <script>
-    function toggleMode(checkbox) {
-        const useMulti = checkbox.checked ? 1 : 0;
-        window.location.href = '/?use_multi_model=' + useMulti;
+    function updateArchitecture() {
+        const dataset = document.getElementById('dataset_choice_select').value;
+        const useMulti = document.getElementById('multiModelToggle').checked ? 1 : 0;
+        window.location.href = '/?dataset_choice=' + encodeURIComponent(dataset) + '&use_multi_model=' + useMulti;
     }
 </script>
 </body>
