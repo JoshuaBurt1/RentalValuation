@@ -649,17 +649,17 @@ def main():
     }
     chart_results.append(header_row)
 
-    if os.path.exists('total_cleaned.csv'):
-        res = process_unit_type('Unified', 'total_cleaned.csv', models_dir='models', images_dir='images')
+    if os.path.exists('Nov26_total_cleaned.csv'):
+        res = process_unit_type('Unified', 'Nov26_total_cleaned.csv', models_dir='models', images_dir='images')
         if res: chart_results.append(res)
 
     unit_type_files = {
-        'Apartment': 'total_cleaned_apartment.csv',
-        'Basement': 'total_cleaned_basement.csv',
-        'Condo': 'total_cleaned_condo.csv',
-        'Duplex_Triplex': 'total_cleaned_duplex_triplex.csv',
-        'House': 'total_cleaned_house.csv',
-        'Townhouse': 'total_cleaned_townhouse.csv'
+        'Apartment': 'Nov26_total_cleaned_apartment.csv',
+        'Basement': 'Nov26_total_cleaned_basement.csv',
+        'Condo': 'Nov26_total_cleaned_condo.csv',
+        'Duplex_Triplex': 'Nov26_total_cleaned_duplex_triplex.csv',
+        'House': 'Nov26_total_cleaned_house.csv',
+        'Townhouse': 'Nov26_total_cleaned_townhouse.csv'
     }
 
     for unittype_name, csv_filename in unit_type_files.items():

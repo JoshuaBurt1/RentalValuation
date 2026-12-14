@@ -77,7 +77,9 @@ def calculate_3_levels(series, df_subset):
     }
 
 # Load the dataset
-df = pd.read_csv("total_new_mls_calculations.csv")
+# Dec26_total_new.csv
+# Nov26_total_new_mls_calc_deduped.csv
+df = pd.read_csv("Dec26_total_new.csv")
 
 # Clean currency symbols/commas and convert to numeric
 df["Price($)"] = (
@@ -90,8 +92,8 @@ df["Price($)"] = pd.to_numeric(df["Price($)"], errors="coerce")
 # ERRONOUS DATASET CORRECTIONS
 # Drop NaNs and zeros
 df = df[df["Price($)"].notna() & (df["Price($)"] != 0)]
-# FILTER -1: Drop prices >= 95000 because there are full price home and condos in the long-term rental dataset.
-df = df[(df["Price($)"] < 95000)]
+# FILTER -1: Drop prices >= 46000 because there are full price home and condos in the long-term rental dataset.
+df = df[(df["Price($)"] < 46000)]
 # FILTER 0: car.py -> ERRONOUS ENTRIES: cars: 1 entry removed
 # FILTER 1: price_under_700.py -> Prices under $700: 52 entries removed
 # ~ $1 listings
@@ -196,7 +198,7 @@ output_text = (
 print(output_text)
 
 # Save exact output to text file
-with open("mls_price_compare.txt", "w") as f:
+with open("Nov26_mls_price_compare.txt", "w") as f:
     f.write(output_text)
 
-print("Saved output summary to mls_price_compare.txt")
+print("Saved output summary to Nov26_mls_price_compare.txt")

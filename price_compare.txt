@@ -1,0 +1,45 @@
+[LEVEL 1: Original Filtered Dataset]
+Count:                                 5,029
+Average (Mean) Price:                  $2,065.44
+Median Price:                          $1,950.00
+Minimum Price:                         $375.00
+Maximum Price:                         $18,550.00
+Max Price URL:                         https://www.kijiji.ca/v-apartments-condos/mississauga-peel-region/apartment-for-rent/1744828336
+Range:                                 $18,175.00
+Variance:                              $731,130.80
+Standard Deviation:                    $855.06
+Q1 (25th Percentile):                  $1,600.00
+Q3 (75th Percentile):                  $2,495.00
+IQR (Interquartile Range):             $895.00
+1.5x IQR Fence [Lower, Upper]:         [$257.50, $3,837.50]
+  - Low Outliers (< Lower):            0
+  - High Outliers (> Upper):           108
+3.0x IQR Fence [Lower, Upper]:         [$-1,085.00, $5,180.00]
+  - Low Extreme Outliers (< Lower):    0
+  - High Extreme Outliers (> Upper):   21
+Mean Absolute Deviation (MAD):         $584.54
+Median Absolute Deviation (MedAD):       $449.00
+
+[LEVEL 2: Extreme Outliers Removed (3.0x IQR)]
+Entries Remaining:                     5,008
+Average (Mean) Price:                  $2,039.05
+Median Price:                          $1,950.00
+Minimum Price:                         $375.00
+Maximum Price:                         $5,000.00
+Range:                                 $4,625.00
+Variance:                              $511,073.20
+Standard Deviation:                    $714.89
+Mean Absolute Deviation (MAD):         $557.00
+Median Absolute Deviation (MedAD):       $445.00
+
+[LEVEL 3: All Outliers Removed (1.5x IQR)]
+Entries Remaining:                     4,921
+Average (Mean) Price:                  $2,000.92
+Median Price:                          $1,900.00
+Minimum Price:                         $375.00
+Maximum Price:                         $3,800.00
+Range:                                 $3,425.00
+Variance:                              $434,428.18
+Standard Deviation:                    $659.11
+Mean Absolute Deviation (MAD):         $523.24
+Median Absolute Deviation (MedAD):       $400.00

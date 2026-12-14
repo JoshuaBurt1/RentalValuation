@@ -1,0 +1,109 @@
+Total valid price entries:             12,060
+Count WITH MLS Number:                 6,688
+Count WITHOUT MLS Number:              5,372
+
+==================================================
+--- WITH MLS NUMBER ---
+==================================================
+[LEVEL 1: Original Filtered Dataset]
+Count:                                 6,688
+Average (Mean) Price:                  $2,790.21
+Median Price:                          $2,500.00
+Minimum Price:                         $400.00
+Maximum Price:                         $45,000.00
+Max Price URL:                         https://www.kijiji.ca/v-apartments-condos/city-of-toronto/34-fifeshire-road-toronto-st-andrew-windfields-ontario/1746346626
+Range:                                 $44,600.00
+Variance:                              $2,679,051.82
+Standard Deviation:                    $1,636.78
+Q1 (25th Percentile):                  $2,000.00
+Q3 (75th Percentile):                  $3,100.00
+IQR (Interquartile Range):             $1,100.00
+1.5x IQR Fence [Lower, Upper]:         [$350.00, $4,750.00]
+  - Low Outliers (< Lower):            0
+  - High Outliers (> Upper):           351
+3.0x IQR Fence [Lower, Upper]:         [$-1,300.00, $6,400.00]
+  - Low Extreme Outliers (< Lower):    0
+  - High Extreme Outliers (> Upper):   150
+Mean Absolute Deviation (MAD):         $861.87
+Median Absolute Deviation (MedAD):       $501.00
+
+[LEVEL 2: Extreme Outliers Removed (3.0x IQR)]
+Entries Remaining:                     6,538
+Average (Mean) Price:                  $2,622.62
+Median Price:                          $2,500.00
+Minimum Price:                         $400.00
+Maximum Price:                         $6,400.00
+Range:                                 $6,000.00
+Variance:                              $808,594.62
+Standard Deviation:                    $899.22
+Mean Absolute Deviation (MAD):         $679.73
+Median Absolute Deviation (MedAD):       $500.00
+
+[LEVEL 3: All Outliers Removed (1.5x IQR)]
+Entries Remaining:                     6,337
+Average (Mean) Price:                  $2,533.36
+Median Price:                          $2,490.00
+Minimum Price:                         $400.00
+Maximum Price:                         $4,750.00
+Range:                                 $4,350.00
+Variance:                              $568,092.90
+Standard Deviation:                    $753.72
+Mean Absolute Deviation (MAD):         $600.85
+Median Absolute Deviation (MedAD):       $509.00
+
+==================================================
+--- WITHOUT MLS NUMBER ---
+==================================================
+[LEVEL 1: Original Filtered Dataset]
+Count:                                 5,372
+Average (Mean) Price:                  $2,017.84
+Median Price:                          $1,900.00
+Minimum Price:                         $320.00
+Maximum Price:                         $22,000.00
+Max Price URL:                         https://www.kijiji.ca/v-apartments-condos/city-of-toronto/two-bedroom-basement-apartment/1746075201
+Range:                                 $21,680.00
+Variance:                              $674,987.15
+Standard Deviation:                    $821.58
+Q1 (25th Percentile):                  $1,595.00
+Q3 (75th Percentile):                  $2,421.00
+IQR (Interquartile Range):             $826.00
+1.5x IQR Fence [Lower, Upper]:         [$356.00, $3,660.00]
+  - Low Outliers (< Lower):            3
+  - High Outliers (> Upper):           131
+3.0x IQR Fence [Lower, Upper]:         [$-883.00, $4,899.00]
+  - Low Extreme Outliers (< Lower):    0
+  - High Extreme Outliers (> Upper):   28
+Mean Absolute Deviation (MAD):         $569.38
+Median Absolute Deviation (MedAD):       $400.00
+
+[LEVEL 2: Extreme Outliers Removed (3.0x IQR)]
+Entries Remaining:                     5,344
+Average (Mean) Price:                  $1,992.33
+Median Price:                          $1,900.00
+Minimum Price:                         $320.00
+Maximum Price:                         $4,800.00
+Range:                                 $4,480.00
+Variance:                              $488,853.44
+Standard Deviation:                    $699.18
+Mean Absolute Deviation (MAD):         $543.06
+Median Absolute Deviation (MedAD):       $400.00
+
+[LEVEL 3: All Outliers Removed (1.5x IQR)]
+Entries Remaining:                     5,238
+Average (Mean) Price:                  $1,953.99
+Median Price:                          $1,895.00
+Minimum Price:                         $370.00
+Maximum Price:                         $3,650.00
+Range:                                 $3,280.00
+Variance:                              $416,054.30
+Standard Deviation:                    $645.02
+Mean Absolute Deviation (MAD):         $509.89
+Median Absolute Deviation (MedAD):       $395.00
+
+==================================================
+--- COMPARISON SUMMARY ---
+==================================================
+Level 1 Mean Diff (With - Without):    $772.38
+Level 2 Mean Diff (With - Without):    $630.29
+Level 3 Mean Diff (With - Without):    $579.37
+Level 1 Median Diff (With - Without):  $600.00

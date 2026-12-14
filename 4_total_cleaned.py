@@ -18,7 +18,7 @@ def calculate_haversine_distance(lat1, lon1, lat2=43.651070, lon2=-79.347015):
 
 
 # Load the dataset
-df = pd.read_csv("total_cleaned.csv")
+df = pd.read_csv("Dec26_total_cleaned.csv")
 
 # Filter 'forrentbyhousing' to keep ONLY 'Professional' or 'Owner'
 if "forrentbyhousing" in df.columns:
@@ -32,7 +32,7 @@ df["areainfeet"] = pd.to_numeric(df["areainfeet"], errors="coerce")
 df = df[df["Price($)"].notna() & (df["Price($)"] != 0)]
 
 # --- NEW FILTER: Drop rows where Price($) is >= 95,000 ---
-df = df[df["Price($)"] < 95000]
+df = df[df["Price($)"] < 46000]
 
 # Drop rows where 'areainfeet' is NaN (missing) or equal to 0
 df = df[df["areainfeet"].notna() & (df["areainfeet"] != 0)]
@@ -158,9 +158,9 @@ if "LocationCoordinates" in df.columns:
     df["citycentredistance"] = calculate_haversine_distance(lat, lon)
 
 # Save the cleaned dataframe to a new CSV file
-df.to_csv("total_cleaned.csv", index=False)
+df.to_csv("Dec26_total_cleaned.csv", index=False)
 
-print("Cleaning complete. Output saved to 'total_cleaned.csv'.")
+print("Cleaning complete. Output saved to 'Dec26_total_cleaned.csv'.")
 
 # ==============================================================================
 # MISSING VALUE CHECKER
@@ -209,5 +209,5 @@ def check_missing_with_lines(file_path, column_name=None):
 
 
 # Execute missing value check on the cleaned CSV output
-csv_file = 'total_cleaned.csv'
+csv_file = 'Dec26_total_cleaned.csv'
 check_missing_with_lines(csv_file)

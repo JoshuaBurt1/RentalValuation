@@ -7,7 +7,7 @@
 import pandas as pd
 
 # Load the dataset
-df = pd.read_csv("total_new.csv")
+df = pd.read_csv("Dec26_total_new.csv")
 
 # Clean currency symbols/commas and convert to numeric
 df["Price($)"] = (
@@ -18,21 +18,21 @@ df["Price($)"] = (
 df["Price($)"] = pd.to_numeric(df["Price($)"], errors="coerce")
 
 # Filter rows where Price($) is between 501 and 600 (inclusive)
-price_601_700_df = df[df["Price($)"].notna() & (df["Price($)"] >= 601) & (df["Price($)"] <= 700)]
+price_0_500_df = df[df["Price($)"].notna() & (df["Price($)"] >= 0) & (df["Price($)"] <= 500)]
 
 # Extract all URL values
-urls_601_700 = price_601_700_df["url"].dropna()
+urls_0_500 = price_0_500_df["url"].dropna()
 
 # Display counts and list out each URL
-print(f"Total entries with Price($) between 601 and 700: {len(urls_601_700):,}\n")
-print("--- URLs with Price between $601 and $700 ---")
-for url in urls_601_700:
+print(f"Total entries with Price($) between 0 and 500: {len(urls_0_500):,}\n")
+print("--- URLs with Price between $0 and $500 ---")
+for url in urls_0_500:
     print(url)
 
 # Save the list of URLs to a text file
-with open("price_under_601_700.txt", "w") as f:
-    f.write(f"Total entries with Price($) between 601 and 700: {len(urls_601_700):,}\n\n")
-    for url in urls_601_700:
+with open("price_under_501_600.txt", "w") as f:
+    f.write(f"Total entries with Price($) between 0 and 500: {len(urls_0_500):,}\n\n")
+    for url in urls_0_500:
         f.write(f"{url}\n")
 
-print("\nSaved URL list to urls_601_700.txt")
+print("\nSaved URL list to urls_0_500.txt")

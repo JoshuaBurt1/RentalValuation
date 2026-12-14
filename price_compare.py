@@ -112,7 +112,7 @@ def calculate_3_levels(series, df_subset):
 
 
 # Load the dataset
-df = pd.read_csv("total_cleaned.csv")
+df = pd.read_csv("Nov26_total_cleaned2.csv")
 
 # Clean currency symbols/commas and convert to numeric
 df["Price($)"] = df["Price($)"].astype(str).str.replace(r"[\$,]", "", regex=True)

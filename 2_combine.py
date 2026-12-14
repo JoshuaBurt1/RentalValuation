@@ -3,7 +3,7 @@ import pandas as pd
 
 # Find all CSV files starting with "kijiji_rental_ads" (excluding total.csv)
 csv_files = [
-    f for f in glob.glob("kijiji_rental_ads_canonical_*.csv") if f != "total_new.csv"
+    f for f in glob.glob("Webscrape_12_09_2026/Dec26_kijiji_rental_ads_canonical_*.csv") if f != "Dec26_total_new.csv"
 ]
 
 if not csv_files:
@@ -15,7 +15,7 @@ else:
     )
 
     # Export to total.csv
-    combined_df.to_csv("total_new.csv", index=False)
+    combined_df.to_csv("Dec26_total_new.csv", index=False)
     print(
         f"Successfully combined {len(csv_files)} files into total_new.csv"
     )
