@@ -1,0 +1,30 @@
+﻿"Asking rent and paid rent prices, by rental unit type and number of bedrooms, experimental estimates 1"
+"Frequency: Quarterly"
+"Table: 46-10-0092-01"
+"Release date: 2026-09-09"
+"Geography: Census metropolitan area, Census metropolitan area part"
+""
+""
+
+"Rental unit type","Apartment - 1 bedroom",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+"Estimates","Average asking rent",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,"Average paid rent 2",,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+"Geography","Q1 2019","Q2 2019","Q3 2019","Q4 2019","Q1 2020","Q2 2020","Q3 2020","Q4 2020","Q1 2021","Q2 2021","Q3 2021","Q4 2021","Q1 2022","Q2 2022","Q3 2022","Q4 2022","Q1 2023","Q2 2023","Q3 2023","Q4 2023","Q1 2024","Q2 2024","Q3 2024","Q4 2024","Q1 2025","Q2 2025","Q3 2025","Q4 2025","Q1 2026","Q2 2026","Q1 2019","Q2 2019","Q3 2019","Q4 2019","Q1 2020","Q2 2020","Q3 2020","Q4 2020","Q1 2021","Q2 2021","Q3 2021","Q4 2021","Q1 2022","Q2 2022","Q3 2022","Q4 2022","Q1 2023","Q2 2023","Q3 2023","Q4 2023","Q1 2024","Q2 2024","Q3 2024","Q4 2024","Q1 2025","Q2 2025","Q3 2025","Q4 2025","Q1 2026","Q2 2026"
+,"Dollars",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+"Toronto, Census metropolitan area (CMA)","1,990","1,980","1,970","1,980","2,000","1,930","1,860","1,750","1,720","1,740","1,780","1,830","1,870","1,950","2,100","2,180","2,210","2,280","2,320","2,340","2,290","2,280","2,270","2,210","2,170","2,150E","2,160","2,130","2,110","2,090","1,330","1,340","1,360","1,370","1,390","1,380","1,390","1,370","1,370","1,380","1,390","1,400","1,420","1,460","1,490","1,510","1,520","1,540","1,580","1,640","1,700E","1,730E","1,740E","1,740","1,750","1,750","1,780","1,800","1,840","1,840"
+
+Symbol legend:
+.., not available for a specific reference period
+E, use with caution
+F, too unreliable to be published
+
+
+
+
+Footnotes:
+1,"For information on methodological changes as well as the limitations specific to a given reference period, please consult the <a href="https://www23.statcan.gc.ca/imdb/p2SV.pl?Function=getMainChange&Id=1581113" rel="external noopener noreferrer" target="_blank">Summary of changes (opens new window)</a> page."
+2,"The average rent paid is based on a moving average of the last three quarters."
+
+
+
+"How to cite: Statistics Canada. Table 46-10-0092-01  Asking rent and paid rent prices, by rental unit type and number of bedrooms, experimental estimates"
+https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=4610009201

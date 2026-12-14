@@ -83,6 +83,7 @@
 
                     <!-- UNIT TYPE & MODEL SELECTION -->
                     <div class="row mb-4">
+                        {% if use_multi_model %}
                         <div class="col-md-6 mb-3 mb-md-0">
                             <label for="unittype" class="form-label fw-bold">Unit Type</label>
                             <select class="form-select border-primary" id="unittype" name="unittype" required>
@@ -95,7 +96,8 @@
                                 {% endfor %}
                             </select>
                         </div>
-                        <div class="col-md-6">
+                        {% endif %}
+                        <div class="{% if use_multi_model %}col-md-6{% else %}col-12{% endif %}">
                             <label for="model_choice" class="form-label fw-bold">Machine Learning Model</label>
                             <select class="form-select border-primary" id="model_choice" name="model_choice" required>
                                 {% for model_name in model_options %}
@@ -292,7 +294,9 @@
                     <h4 class="text-{{ result.color_class }} mb-2">{{ result.status }}</h4>
                     <p class="text-muted small mb-3">Evaluated via <strong>{{ result.mode_label }}</strong></p>
 
+                    {% if use_multi_model and result.selected_unit %}
                     <p class="mb-1"><strong>Unit Type:</strong> <span class="text-secondary">{{ result.selected_unit }}</span></p>
+                    {% endif %}
                     <p class="mb-2"><strong>Selected Model:</strong><br><span class="text-secondary">{{ result.selected_model }}</span></p>
                     <hr>
                     <p class="mb-1"><strong>Listed Price:</strong> ${{ "%.2f"|format(result.listed_price) }}</p>
@@ -304,7 +308,9 @@
                 {% else %}
                 <div class="card shadow-sm p-4 text-center text-muted">
                     <h5>Valuation Output</h5>
-                    <p class="mb-0">Select your dataset, unit type, and property specs on the left, then click <strong>Evaluate Valuation</strong> to view predicted market status.</p>
+                    <p class="mb-0">
+                        Select your dataset{% if use_multi_model %}, unit type,{% endif %} and property specs on the left, then click <strong>Evaluate Valuation</strong> to view predicted market status.
+                    </p>
                 </div>
                 {% endif %}
             </div>

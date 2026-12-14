@@ -141,14 +141,11 @@ def initialize_application_artifacts():
             scaler = joblib.load(scaler_path) if os.path.exists(scaler_path) else None
             models = load_models_from_dir(unified_dir, meta)
 
-            unit_cols = [c for c in meta.get('feature_names', []) if c.startswith('unit_')]
-            unit_options = [c.replace('unit_', '').capitalize() for c in unit_cols] if unit_cols else DEFAULT_UNIT_TYPES
-
             LOADED_DATA[ds]['unified_data'] = {
                 'meta': meta,
                 'scaler': scaler,
                 'models': models,
-                'unit_options': unit_options,
+                'unit_options': [],
                 'model_options': sorted(list(models.keys()))
             }
             print(f"[App Setup] Pre-loaded Unified Model into RAM from '{unified_dir}/'")
@@ -214,7 +211,7 @@ def get_mode_data(dataset, use_multi):
         return d.get('unit_options', DEFAULT_UNIT_TYPES), d.get('model_options', [])
     else:
         d = ds_data.get('unified_data', {})
-        return d.get('unit_options', DEFAULT_UNIT_TYPES), d.get('model_options', [])
+        return [], d.get('model_options', [])
 
 @app.route('/', methods=['GET'])
 def index():
@@ -233,9 +230,11 @@ def index():
     form_data['use_multi_model'] = str(use_multi)
     session['form_data'] = form_data
 
-    selected_unit = form_data.get('unittype', unit_options[0] if unit_options else 'Apartment')
-    if selected_unit not in unit_options and unit_options:
-        selected_unit = unit_options[0]
+    selected_unit = None
+    if use_multi:
+        selected_unit = form_data.get('unittype', unit_options[0] if unit_options else 'Apartment')
+        if selected_unit not in unit_options and unit_options:
+            selected_unit = unit_options[0]
 
     selected_model_name = form_data.get('model_choice', '')
     if selected_model_name not in model_options and model_options:
@@ -264,7 +263,7 @@ def predict():
     unit_options, model_options = get_mode_data(selected_dataset, use_multi)
     session['form_data'] = data
 
-    selected_unit = data.get('unittype', unit_options[0] if unit_options else 'Apartment')
+    selected_unit = data.get('unittype', unit_options[0] if unit_options else 'Apartment') if use_multi else None
     selected_model_name = data.get('model_choice', model_options[0] if model_options else '')
 
     try:
@@ -335,9 +334,12 @@ def predict():
         unit_values = {}
         for col in feature_names:
             if col.startswith('unit_'):
-                col_unit_name = col.replace('unit_', '').lower().replace('/', '_').replace(' ', '')
-                sel_clean = clean_unit_key(selected_unit)
-                unit_values[col] = 1 if col_unit_name == sel_clean else 0
+                if selected_unit:
+                    col_unit_name = col.replace('unit_', '').lower().replace('/', '_').replace(' ', '')
+                    sel_clean = clean_unit_key(selected_unit)
+                    unit_values[col] = 1 if col_unit_name == sel_clean else 0
+                else:
+                    unit_values[col] = 0
 
         input_dict = {
             'Price($)': listed_price,

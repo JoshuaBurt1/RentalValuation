@@ -18,19 +18,6 @@ from sklearn.metrics import confusion_matrix, classification_report, mean_square
 np.random.seed(42)
 
 # ==========================================
-# SKLEARN INFERENCE WRAPPERS
-# ==========================================
-class ScaledModelWrapper:
-    """Wrapper for Sklearn models to inverse-transform target predictions automatically during inference."""
-    def __init__(self, model, mean, std):
-        self.model = model
-        self.mean = float(mean)
-        self.std = float(std)
-        
-    def predict(self, X):
-        return self.model.predict(X) * self.std + self.mean
-
-# ==========================================
 # DATA PREPROCESSING & FEATURE ENCODING
 # ==========================================
 def load_and_preprocess_data(csv_path):
@@ -239,25 +226,15 @@ def determine_conclusion(train_rmse, test_rmse, avg_dataset_rmse=400.0):
 # ==========================================
 # SKLEARN TRAINING & INFERENCE HELPERS
 # ==========================================
-def train_sklearn_iterative(model_base, X_train, y_train, X_val, y_val, epochs=150, batch_size=128, is_scaled=False):
+def train_sklearn_iterative(model_base, X_train, y_train, X_val, y_val, epochs=150, batch_size=128):
     """
     Minibatched iterative trainer that mimics the original PyTorch loop,
-    allowing for smooth validation history charting and target scaling.
+    allowing for smooth validation history charting.
     """
     model = clone(model_base)
     
     train_hist, val_hist = [], []
     num_samples = X_train.shape[0]
-    
-    # Scale Targets Internally
-    if is_scaled:
-        y_mean, y_std = y_train.mean(), y_train.std()
-        y_tr_fit = (y_train - y_mean) / y_std
-        y_va_fit = (y_val - y_mean) / y_std
-    else:
-        y_mean, y_std = 0.0, 1.0
-        y_tr_fit = y_train
-        y_va_fit = y_val
         
     for epoch in range(epochs):
         indices = np.random.permutation(num_samples)
@@ -267,21 +244,16 @@ def train_sklearn_iterative(model_base, X_train, y_train, X_val, y_val, epochs=1
             warnings.simplefilter("ignore")
             for i in range(0, num_samples, batch_size):
                 batch_idx = indices[i:i + batch_size]
-                model.partial_fit(X_train[batch_idx], y_tr_fit[batch_idx])
+                model.partial_fit(X_train[batch_idx], y_train[batch_idx])
             
         tr_pred = model.predict(X_train)
         va_pred = model.predict(X_val)
         
-        # Calculate real-world RMSE dynamically adjusting for target scale
-        tr_rmse = np.sqrt(mean_squared_error(y_tr_fit, tr_pred)) * (y_std if is_scaled else 1.0)
-        va_rmse = np.sqrt(mean_squared_error(y_va_fit, va_pred)) * (y_std if is_scaled else 1.0)
+        tr_rmse = np.sqrt(mean_squared_error(y_train, tr_pred))
+        va_rmse = np.sqrt(mean_squared_error(y_val, va_pred))
         
         train_hist.append(tr_rmse)
         val_hist.append(va_rmse)
-        
-    # Return appropriately wrapped model if targets were scaled
-    if is_scaled:
-        return ScaledModelWrapper(model, y_mean, y_std), train_hist, val_hist
         
     return model, train_hist, val_hist
 
@@ -447,10 +419,7 @@ def process_unit_type(unittype_name, csv_filename, models_dir="models", images_d
 
     # Base Model Definitions - Parameters Strictly Standardized for Consistent CSV Evaluation
     m_lin_base = SGDRegressor(loss='squared_error', penalty=None, learning_rate='invscaling', eta0=0.01, random_state=42)
-    m_lin_scaled_base = SGDRegressor(loss='squared_error', penalty='l2', alpha=1e-4, learning_rate='invscaling', eta0=0.01, random_state=42)
-    
     m_mlp_base = MLPRegressor(hidden_layer_sizes=(128, 64), activation='relu', solver='adam', learning_rate_init=0.001, random_state=42)
-    m_mlp_scaled_base = MLPRegressor(hidden_layer_sizes=(128, 64), activation='relu', solver='adam', alpha=0.01, learning_rate_init=0.003, random_state=42)
 
     # STEP 1: CROSS-VALIDATION
     n_splits = min(5, len(y))
@@ -478,15 +447,15 @@ def process_unit_type(unittype_name, csv_filename, models_dir="models", images_d
             X_va_wt = apply_feature_weights(X_va_sc, feature_names)
 
             # Multiple Linear Regression
-            m_log, _, _ = train_sklearn_iterative(m_lin_base, X_tr_sc, y_tr, X_va_sc, y_va, epochs=150, batch_size=128, is_scaled=False)
+            m_log, _, _ = train_sklearn_iterative(m_lin_base, X_tr_sc, y_tr, X_va_sc, y_va, epochs=150, batch_size=128)
             oof_predictions['Multiple Linear Regression'][val_idx] = predict_model(m_log, X_va_sc)
 
             # KNN
             knn_cv = KNeighborsRegressor(n_neighbors=min(7, max(1, len(X_tr)-1)), weights='distance', algorithm='kd_tree', n_jobs=-1).fit(X_tr_wt, y_tr)
             oof_predictions['k-NN Tree-Based: KD-Tree'][val_idx] = np.maximum(knn_cv.predict(X_va_wt), 0.0)
 
-            # MLP Target-Scaled
-            m_mlp, _, _ = train_sklearn_iterative(m_mlp_scaled_base, X_tr_sc, y_tr, X_va_sc, y_va, epochs=400, batch_size=128, is_scaled=True)
+            # MLP
+            m_mlp, _, _ = train_sklearn_iterative(m_mlp_base, X_tr_sc, y_tr, X_va_sc, y_va, epochs=400, batch_size=128)
             oof_predictions['Feedforward Neural Network MLP (Sklearn)'][val_idx] = predict_model(m_mlp, X_va_sc)
 
         consensus_fair_value = (oof_predictions['k-NN Tree-Based: KD-Tree'] + oof_predictions['Feedforward Neural Network MLP (Sklearn)']) / 2.0
@@ -538,14 +507,10 @@ def process_unit_type(unittype_name, csv_filename, models_dir="models", images_d
     histories = {}
 
     # Multiple Linear Regression (Using epochs 200)
-    model_lin_orig, tr_h1, val_h1 = train_sklearn_iterative(m_lin_base, X_tr_scaled, y_tr, X_val_scaled, y_val, epochs=200, is_scaled=False)
+    model_lin_orig, tr_h1, val_h1 = train_sklearn_iterative(m_lin_base, X_tr_scaled, y_tr, X_val_scaled, y_val, epochs=200)
     pred_lin_orig = predict_model(model_lin_orig, X_val_scaled)
     histories['Multiple Linear Regression'] = {'train': tr_h1, 'val': val_h1}
     lin_tr_rmse, lin_val_rmse = tr_h1[-1], val_h1[-1]
-
-    model_lin_scaled, tr_h2, val_h2 = train_sklearn_iterative(m_lin_scaled_base, X_tr_scaled, y_tr, X_val_scaled, y_val, epochs=200, is_scaled=True)
-    pred_lin_scaled = predict_model(model_lin_scaled, X_val_scaled)
-    histories['Multiple Linear Regression (Target-Scaled)'] = {'train': tr_h2, 'val': val_h2}
 
     # k-NN (Using k=7)
     n_neighbors = 7 if len(X_tr) > 7 else max(1, len(X_tr)-1)
@@ -558,21 +523,15 @@ def process_unit_type(unittype_name, csv_filename, models_dir="models", images_d
     knn_val_rmse = np.sqrt(mean_squared_error(y_val, pred_kd))
 
     # MLP (Using epochs 400)
-    model_mlp_orig, tr_h4, val_h4 = train_sklearn_iterative(m_mlp_base, X_tr_scaled, y_tr, X_val_scaled, y_val, epochs=400, is_scaled=False)
+    model_mlp_orig, tr_h4, val_h4 = train_sklearn_iterative(m_mlp_base, X_tr_scaled, y_tr, X_val_scaled, y_val, epochs=400)
     pred_mlp_orig = predict_model(model_mlp_orig, X_val_scaled)
     histories['Feedforward Neural Network MLP'] = {'train': tr_h4, 'val': val_h4}
     mlp_tr_rmse, mlp_val_rmse = tr_h4[-1], val_h4[-1]
 
-    model_mlp_scaled, tr_h5, val_h5 = train_sklearn_iterative(m_mlp_scaled_base, X_tr_scaled, y_tr, X_val_scaled, y_val, epochs=400, is_scaled=True)
-    pred_mlp_scaled = predict_model(model_mlp_scaled, X_val_scaled)
-    histories['Feedforward Neural Network MLP (Target-Scaled)'] = {'train': tr_h5, 'val': val_h5}
-
     predictions = {
         'Multiple Linear Regression': pred_lin_orig,
-        'Multiple Linear Regression (Target-Scaled)': pred_lin_scaled,
         'k-NN Tree-Based: KD-Tree': pred_kd,
-        'Feedforward Neural Network MLP': pred_mlp_orig,
-        'Feedforward Neural Network MLP (Target-Scaled)': pred_mlp_scaled
+        'Feedforward Neural Network MLP': pred_mlp_orig
     }
 
     plot_overfitting_charts(histories, X_tr_weighted, y_tr, X_val_weighted, y_val, images_dir)
@@ -593,20 +552,16 @@ def process_unit_type(unittype_name, csv_filename, models_dir="models", images_d
         'median_area': float(median_area),
         'models_map': {
             'Multiple Linear Regression': 'multiple_linear_original_sklearn.joblib',
-            'Multiple Linear Regression (Target-Scaled)': 'multiple_linear_scaled_sklearn.joblib',
             'k-NN Tree-Based: KD-Tree': 'knn_kd_tree.joblib',
-            'Feedforward Neural Network MLP': 'mlp_original_sklearn.joblib',
-            'Feedforward Neural Network MLP (Target-Scaled)': 'mlp_scaled_sklearn.joblib'
+            'Feedforward Neural Network MLP': 'mlp_original_sklearn.joblib'
         }
     }
     with open(os.path.join(models_dir, 'feature_meta.json'), 'w') as f:
         json.dump(meta, f, indent=4)
 
     joblib.dump(model_lin_orig, os.path.join(models_dir, 'multiple_linear_original_sklearn.joblib'))
-    joblib.dump(model_lin_scaled, os.path.join(models_dir, 'multiple_linear_scaled_sklearn.joblib'))
     joblib.dump(KNeighborsRegressor(n_neighbors=n_neighbors, weights='distance', algorithm='kd_tree').fit(X_weighted_full, y), os.path.join(models_dir, 'knn_kd_tree.joblib'))
     joblib.dump(model_mlp_orig, os.path.join(models_dir, 'mlp_original_sklearn.joblib'))
-    joblib.dump(model_mlp_scaled, os.path.join(models_dir, 'mlp_scaled_sklearn.joblib'))
 
     print(f" Completed {unittype_name}: Models saved in '{models_dir}/', Visuals saved in '{images_dir}/'")
 
@@ -641,10 +596,10 @@ def main():
         'KNN_Gap': 'train/test: 80/20',
         'KNN_Conclusion': '',
         'Linear_Test_RMSE': 'Epochs: 200, LR: 0.01',
-        'Linear_Gap': 'Penalty: 0.0001, train/test: 80/20',
+        'Linear_Gap': 'Penalty: None, train/test: 80/20',
         'Linear_Conclusion': '',
-        'MLP_Test_RMSE': 'Epochs: 400, LR: 0.003',
-        'MLP_Gap': 'Penalty: 0.01, Layers: (128, 64), train/test: 80/20',
+        'MLP_Test_RMSE': 'Epochs: 400, LR: 0.001',
+        'MLP_Gap': 'Penalty: 0.0001, Layers: (128, 64), train/test: 80/20',
         'MLP_Conclusion': ''
     }
     chart_results.append(header_row)
