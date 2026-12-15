@@ -11,6 +11,7 @@
         "walkscore",
         "transitscore",
         "bikescore",
+        "mls_number_bin",
         "heat_bin",
         "hydro_bin",
         "water_bin",
@@ -51,6 +52,7 @@
         "unit_Townhouse"
     ],
     "amenity_cols": [
+        "mls_number_bin",
         "heat_bin",
         "hydro_bin",
         "water_bin",

@@ -326,7 +326,7 @@ def plot_overfitting_charts(histories, X_tr_weighted, y_train, X_val_weighted, y
     k_range = list(range(1, k_max))
     knn_tr_err, knn_val_err = [], []
     for k in k_range:
-        knn = KNeighborsRegressor(n_neighbors=k, weights='distance', algorithm='kd_tree').fit(X_tr_weighted, y_train)
+        knn = KNeighborsRegressor(n_neighbors=k, weights='uniform', algorithm='kd_tree').fit(X_tr_weighted, y_train)
         knn_tr_err.append(np.sqrt(mean_squared_error(y_train, np.maximum(knn.predict(X_tr_weighted), 0.0))))
         knn_val_err.append(np.sqrt(mean_squared_error(y_val, np.maximum(knn.predict(X_val_weighted), 0.0))))
 
@@ -421,6 +421,19 @@ def process_unit_type(unittype_name, csv_filename, models_dir="models", images_d
     m_lin_base = SGDRegressor(loss='squared_error', penalty=None, learning_rate='invscaling', eta0=0.01, random_state=42)
     m_mlp_base = MLPRegressor(hidden_layer_sizes=(128, 64), activation='relu', solver='adam', learning_rate_init=0.001, random_state=42)
 
+    # Initialize CV metrics container (safe fallback if CV is skipped)
+    cv_metrics = {
+        'KNN': {},
+        'Linear Regression': {},
+        'MLP': {}
+    }
+
+    cv_name_map = {
+        'Multiple Linear Regression': 'Linear Regression',
+        'k-NN Tree-Based: KD-Tree': 'KNN',
+        'Feedforward Neural Network MLP (Sklearn)': 'MLP'
+    }
+
     # STEP 1: CROSS-VALIDATION
     n_splits = min(5, len(y))
     if n_splits < 2:
@@ -451,7 +464,7 @@ def process_unit_type(unittype_name, csv_filename, models_dir="models", images_d
             oof_predictions['Multiple Linear Regression'][val_idx] = predict_model(m_log, X_va_sc)
 
             # KNN
-            knn_cv = KNeighborsRegressor(n_neighbors=min(7, max(1, len(X_tr)-1)), weights='distance', algorithm='kd_tree', n_jobs=-1).fit(X_tr_wt, y_tr)
+            knn_cv = KNeighborsRegressor(n_neighbors=min(7, max(1, len(X_tr)-1)), weights='uniform', algorithm='kd_tree', n_jobs=-1).fit(X_tr_wt, y_tr)
             oof_predictions['k-NN Tree-Based: KD-Tree'][val_idx] = np.maximum(knn_cv.predict(X_va_wt), 0.0)
 
             # MLP
@@ -464,18 +477,39 @@ def process_unit_type(unittype_name, csv_filename, models_dir="models", images_d
         print("\n" + "=" * 80)
         print("FINAL EVALUATION METRICS & CONFUSION MATRICES ACROSS ALL K-FOLDS")
         print("=" * 80)
+        target_names = ['Undervalued (0)', 'Fairly Valued (1)', 'Overvalued (2)']
+
         for model_name, oof_preds in oof_predictions.items():
             mae = np.mean(np.abs(y - oof_preds))
             y_pred_class = classify_valuation(y, oof_preds, threshold=0.10)
             
-            cm = confusion_matrix(y_true_class, y_pred_class)
-            report = classification_report(
+            cm = confusion_matrix(y_true_class, y_pred_class, labels=[0, 1, 2])
+            report_str = classification_report(
                 y_true_class,
                 y_pred_class,
-                target_names=['Undervalued (0)', 'Fairly Valued (1)', 'Overvalued (2)'],
+                labels=[0, 1, 2],
+                target_names=target_names,
                 digits=3,
                 zero_division=0
             )
+            report_dict = classification_report(
+                y_true_class,
+                y_pred_class,
+                labels=[0, 1, 2],
+                target_names=target_names,
+                output_dict=True,
+                zero_division=0
+            )
+
+            short_name = cv_name_map[model_name]
+            cv_metrics[short_name] = {
+                'MAE': f"${mae:.2f}",
+                'Accuracy': f"{report_dict['accuracy']:.3f}",
+                'Weighted F1': f"{report_dict['weighted avg']['f1-score']:.3f}",
+                'Undervalued F1': f"{report_dict['Undervalued (0)']['f1-score']:.3f}",
+                'Fairly Valued F1': f"{report_dict['Fairly Valued (1)']['f1-score']:.3f}",
+                'Overvalued F1': f"{report_dict['Overvalued (2)']['f1-score']:.3f}",
+            }
 
             print(f"\nModel: {model_name}")
             print(f"Mean Absolute Valuation Error (Magnitude): ${mae:.2f}")
@@ -483,11 +517,10 @@ def process_unit_type(unittype_name, csv_filename, models_dir="models", images_d
             print("Confusion Matrix (Rows: Ground Truth, Cols: Predicted):")
             print(f"{'':21}| {'Pred Under (0)':14} | {'Pred Fair (1)':14} | {'Pred Over (2)':14}")
             print("-" * 72)
-            row_labels = ["Undervalued (0)", "Fairly Valued (1)", "Overvalued (2)"]
             for idx, row in enumerate(cm):
-                print(f"{row_labels[idx]:21}| {row[0]:<14} | {row[1]:<14} | {row[2]:<14}")
+                print(f"{target_names[idx]:21}| {row[0]:<14} | {row[1]:<14} | {row[2]:<14}")
             print("-" * 72)
-            print(report)
+            print(report_str)
 
     # STEP 2: TRAINING FINAL MODELS ON FULL DATASET & EXPORTS
     print(f"\n--- Training Final Models & Exporting Artifacts for {unittype_name} ---")
@@ -514,7 +547,7 @@ def process_unit_type(unittype_name, csv_filename, models_dir="models", images_d
 
     # k-NN (Using k=7)
     n_neighbors = 7 if len(X_tr) > 7 else max(1, len(X_tr)-1)
-    knn_kd = KNeighborsRegressor(n_neighbors=n_neighbors, weights='distance', algorithm='kd_tree', n_jobs=-1).fit(X_tr_weighted, y_tr)
+    knn_kd = KNeighborsRegressor(n_neighbors=n_neighbors, weights='uniform', algorithm='kd_tree', n_jobs=-1).fit(X_tr_weighted, y_tr)
     pred_kd = np.maximum(knn_kd.predict(X_val_weighted), 0.0)
     
     # Calculate KNN Train RMSE for Gap
@@ -560,53 +593,111 @@ def process_unit_type(unittype_name, csv_filename, models_dir="models", images_d
         json.dump(meta, f, indent=4)
 
     joblib.dump(model_lin_orig, os.path.join(models_dir, 'multiple_linear_original_sklearn.joblib'))
-    joblib.dump(KNeighborsRegressor(n_neighbors=n_neighbors, weights='distance', algorithm='kd_tree').fit(X_weighted_full, y), os.path.join(models_dir, 'knn_kd_tree.joblib'))
+    joblib.dump(KNeighborsRegressor(n_neighbors=n_neighbors, weights='uniform', algorithm='kd_tree').fit(X_weighted_full, y), os.path.join(models_dir, 'knn_kd_tree.joblib'))
     joblib.dump(model_mlp_orig, os.path.join(models_dir, 'mlp_original_sklearn.joblib'))
 
     print(f" Completed {unittype_name}: Models saved in '{models_dir}/', Visuals saved in '{images_dir}/'")
 
-    # Package findings for the CSV
+    # Package all findings per model for the structured monthly report
     unit_result = {
-        'Model': unittype_name,
-        'n': len(X),
-        'KNN_Test_RMSE': f"${knn_val_rmse:.2f}",
-        'KNN_Gap': f"${abs(knn_val_rmse - knn_tr_rmse):.2f}",
-        'KNN_Conclusion': determine_conclusion(knn_tr_rmse, knn_val_rmse),
-        'Linear_Test_RMSE': f"${lin_val_rmse:.2f}",
-        'Linear_Gap': f"${abs(lin_val_rmse - lin_tr_rmse):.2f}",
-        'Linear_Conclusion': determine_conclusion(lin_tr_rmse, lin_val_rmse),
-        'MLP_Test_RMSE': f"${mlp_val_rmse:.2f}",
-        'MLP_Gap': f"${abs(mlp_val_rmse - mlp_tr_rmse):.2f}",
-        'MLP_Conclusion': determine_conclusion(mlp_tr_rmse, mlp_val_rmse)
+        'Unit Type': unittype_name,
+        'Sample Size': len(X),
+        'KNN': {
+            'RMSE (Test)': f"${knn_val_rmse:.2f}",
+            'Train-Test Gap': f"${abs(knn_val_rmse - knn_tr_rmse):.2f}",
+            'Fit': determine_conclusion(knn_tr_rmse, knn_val_rmse),
+            **cv_metrics['KNN']
+        },
+        'Linear Regression': {
+            'RMSE (Test)': f"${lin_val_rmse:.2f}",
+            'Train-Test Gap': f"${abs(lin_val_rmse - lin_tr_rmse):.2f}",
+            'Fit': determine_conclusion(lin_tr_rmse, lin_val_rmse),
+            **cv_metrics['Linear Regression']
+        },
+        'MLP': {
+            'RMSE (Test)': f"${mlp_val_rmse:.2f}",
+            'Train-Test Gap': f"${abs(mlp_val_rmse - mlp_tr_rmse):.2f}",
+            'Fit': determine_conclusion(mlp_tr_rmse, mlp_val_rmse),
+            **cv_metrics['MLP']
+        }
     }
     return unit_result
+
+# ==========================================
+# MONTHLY REPORT BUILDER
+# ==========================================
+def build_and_export_monthly_report(results_by_unit, active_month='Dec', output_csv='monthly_model_report.csv'):
+    models = ['KNN', 'Linear Regression', 'MLP']
+    unit_types = ['Unified', 'Apartment', 'Basement', 'Condo', 'Duplex_Triplex', 'House', 'Townhouse']
+    months = ['Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar']
+    
+    columns = [
+        'Model', 'Unit Type', 'Month', 'Sample Size', 'RMSE (Test)',
+        'Train-Test Gap', 'Fit', 'MAE', 'Accuracy', 'Weighted F1',
+        'Undervalued F1', 'Fairly Valued F1', 'Overvalued F1'
+    ]
+    
+    rows = []
+    for model_name in models:
+        for unit in unit_types:
+            unit_data = results_by_unit.get(unit)
+            for month in months:
+                if month == active_month and unit_data is not None:
+                    m_data = unit_data[model_name]
+                    rows.append({
+                        'Model': model_name,
+                        'Unit Type': unit,
+                        'Month': month,
+                        'Sample Size': unit_data['Sample Size'],
+                        'RMSE (Test)': m_data.get('RMSE (Test)', ''),
+                        'Train-Test Gap': m_data.get('Train-Test Gap', ''),
+                        'Fit': m_data.get('Fit', ''),
+                        'MAE': m_data.get('MAE', ''),
+                        'Accuracy': m_data.get('Accuracy', ''),
+                        'Weighted F1': m_data.get('Weighted F1', ''),
+                        'Undervalued F1': m_data.get('Undervalued F1', ''),
+                        'Fairly Valued F1': m_data.get('Fairly Valued F1', ''),
+                        'Overvalued F1': m_data.get('Overvalued F1', '')
+                    })
+                else:
+                    rows.append({
+                        'Model': model_name,
+                        'Unit Type': unit,
+                        'Month': month,
+                        'Sample Size': '',
+                        'RMSE (Test)': '',
+                        'Train-Test Gap': '',
+                        'Fit': '',
+                        'MAE': '',
+                        'Accuracy': '',
+                        'Weighted F1': '',
+                        'Undervalued F1': '',
+                        'Fairly Valued F1': '',
+                        'Overvalued F1': ''
+                    })
+
+    report_df = pd.DataFrame(rows, columns=columns)
+    report_df.to_csv(output_csv, index=False)
+
+    print("\n" + "=" * 145)
+    print(f"MODEL EVALUATION REPORT (ACTIVE MONTH: {active_month})")
+    print("=" * 145)
+    with pd.option_context('display.max_rows', None, 'display.max_columns', None, 'display.width', 1000):
+        print(report_df.to_string(index=False))
+    print("=" * 145)
+    print(f"Saved report to '{output_csv}' successfully!")
 
 # ==========================================
 # MAIN ENTRY POINT
 # ==========================================
 def main():
-    # Setup data tracker for the final CSV export
-    chart_results = []
-    
-    # 1. Insert Top Headers corresponding with parameters
-    header_row = {
-        'Model': 'Model / Hyperparameters',
-        'n': '',
-        'KNN_Test_RMSE': 'k: 7, metric: distance/kd_tree',
-        'KNN_Gap': 'train/test: 80/20',
-        'KNN_Conclusion': '',
-        'Linear_Test_RMSE': 'Epochs: 200, LR: 0.01',
-        'Linear_Gap': 'Penalty: None, train/test: 80/20',
-        'Linear_Conclusion': '',
-        'MLP_Test_RMSE': 'Epochs: 400, LR: 0.001',
-        'MLP_Gap': 'Penalty: 0.0001, Layers: (128, 64), train/test: 80/20',
-        'MLP_Conclusion': ''
-    }
-    chart_results.append(header_row)
+    ACTIVE_MONTH = 'Dec'  # Change this when running another month's dataset
+    results_by_unit = {}
 
     if os.path.exists('Dec26_total_cleaned.csv'):
         res = process_unit_type('Unified', 'Dec26_total_cleaned.csv', models_dir='models', images_dir='images')
-        if res: chart_results.append(res)
+        if res:
+            results_by_unit['Unified'] = res
 
     unit_type_files = {
         'Apartment': 'Dec26_total_cleaned_apartment.csv',
@@ -622,15 +713,17 @@ def main():
             models_dir = f"model_{unittype_name.lower()}"
             images_dir = f"image_{unittype_name.lower()}"
             res = process_unit_type(unittype_name, csv_filename, models_dir=models_dir, images_dir=images_dir)
-            if res: chart_results.append(res)
+            if res:
+                results_by_unit[unittype_name] = res
 
-    # 2. Export the final model comparison to CSV
-    if len(chart_results) > 1:
-        df_results = pd.DataFrame(chart_results)
-        df_results.to_csv('normalized_model_comparison_v2.csv', index=False)
-        print("\nGenerated normalized_model_comparison_v2.csv successfully!")
+    if results_by_unit:
+        build_and_export_monthly_report(
+            results_by_unit,
+            active_month=ACTIVE_MONTH,
+            output_csv=f'model_report_{ACTIVE_MONTH.lower()}.csv'
+        )
     else:
-        print("\nNo data processed. CSV chart was not generated.")
+        print("\nNo data processed. Report was not generated.")
 
     print("\nAll pipeline tasks executed successfully!")
 

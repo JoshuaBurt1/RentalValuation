@@ -1,9 +1,9 @@
 Model,n,KNN_Test_RMSE,KNN_Gap,KNN_Conclusion,Linear_Test_RMSE,Linear_Gap,Linear_Conclusion,MLP_Test_RMSE,MLP_Gap,MLP_Conclusion
-Model / Hyperparameters,,"k: 7, metric: distance/kd_tree",train/test: 80/20,,"Epochs: 200, LR: 0.01","Penalty: None, train/test: 80/20",,"Epochs: 400, LR: 0.001","Penalty: 0.0001, Layers: (128, 64), train/test: 80/20",
-Unified,4826,$530.38,$512.45,overfit,$508.08,$99.48,good fit,$513.52,$102.03,good fit
-Apartment,1670,$352.91,$345.54,overfit,$389.40,$48.99,good fit,$309.61,$135.25,overfit
-Basement,1576,$388.47,$387.97,overfit,$317.85,$335.49,overfit,$449.87,$121.35,good fit
-Condo,579,$446.67,$446.67,overfit,$503.19,$13.46,underfit,$470.52,$158.19,overfit
-Duplex_Triplex,50,$906.25,$906.25,overfit,$825.45,$521.92,overfit,$669.90,$430.83,overfit
-House,769,$1007.15,$1004.30,overfit,$1048.83,$363.94,overfit,$1009.18,$460.61,overfit
-Townhouse,182,$633.61,$633.61,overfit,$606.07,$121.24,good fit,$806.94,$326.41,overfit
+Model / Hyperparameters,,"k: 7, weights: uniform, algo: kd_tree",train/test: 80/20,,"Epochs: 200, LR: 0.01","Penalty: None, train/test: 80/20",,"Epochs: 400, LR: 0.001","Penalty: 0.0001, Layers: (128, 64), train/test: 80/20",
+Unified,5029,$593.06,$53.84,good fit,$612.50,$5.64,underfit,$549.17,$123.31,good fit
+Apartment,1694,$362.42,$148.90,overfit,$365.59,$189.55,overfit,$351.57,$60.20,good fit
+Basement,1667,$875.45,$590.24,overfit,$904.82,$596.54,overfit,$1063.75,$841.99,overfit
+Condo,691,$745.96,$370.11,overfit,$758.89,$353.46,overfit,$750.32,$485.75,overfit
+Duplex_Triplex,54,$502.65,$29.01,underfit,$579.05,$336.32,overfit,$706.14,$394.04,overfit
+House,735,$849.53,$77.14,good fit,$866.77,$21.63,underfit,$962.19,$311.33,overfit
+Townhouse,188,$566.96,$8.40,underfit,$444.40,$15.72,underfit,$565.49,$26.84,underfit

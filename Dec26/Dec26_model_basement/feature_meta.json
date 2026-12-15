@@ -11,6 +11,7 @@
         "walkscore",
         "transitscore",
         "bikescore",
+        "mls_number_bin",
         "heat_bin",
         "hydro_bin",
         "water_bin",
@@ -36,6 +37,7 @@
         "agreement_1yr_bin"
     ],
     "amenity_cols": [
+        "mls_number_bin",
         "heat_bin",
         "hydro_bin",
         "water_bin",
